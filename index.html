@@ -49,7 +49,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;margin-top:70px;color:var
  const heading=document.getElementById('heading'), count=document.getElementById('count'), total=document.getElementById('total');
  const box=document.getElementById('lightbox'), viewer=box.querySelector('iframe'), caption=box.querySelector('.light-caption');
  let works=[], active='all', pdfjsPromise;
- const pretty=s=>s.replace(/\\.[^.]+$/,'').replace(/[-_]+/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase());
+ const pretty=s=>s.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
  const raw=path=>'https://raw.githubusercontent.com/'+owner+'/'+repo+'/'+branch+'/'+path.split('/').map(encodeURIComponent).join('/');
  function loadPdfJs(){
    if(!pdfjsPromise) pdfjsPromise=import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs').then(pdfjs=>{
@@ -115,7 +115,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;margin-top:70px;color:var
      if(!response.ok)throw new Error('GitHub returned '+response.status);
      const data=await response.json();
      if(data.truncated)throw new Error('The repository contains too many files to load in one request.');
-     works=(data.tree||[]).filter(x=>x.type==='blob'&&/\\.pdf$/i.test(x.path)&&x.path.startsWith('mandalas/')&&!x.path.split('/').some(p=>p.startsWith('.'))).map(x=>{
+     works=(data.tree||[]).filter(x=>x.type==='blob'&&/\.pdf$/i.test(x.path)&&x.path.startsWith('mandalas/')&&!x.path.split('/').some(p=>p.startsWith('.'))).map(x=>{
        const parts=x.path.split('/');const category=parts.length>2?parts[1]:'Uncategorised';
        return {path:x.path,category,name:pretty(parts[parts.length-1])};
      }).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
