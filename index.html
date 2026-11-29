@@ -27,7 +27,7 @@ h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(5
 .empty{grid-column:1/-1;padding:60px 20px;text-align:center;color:var(--muted);font:20px Georgia,serif}
 .status{padding:60px 0;color:var(--muted);font:18px Georgia,serif}.error{color:#9b493c}
 footer{border-top:1px solid var(--line);padding:26px 0;margin-top:70px;color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}
-.lightbox{position:fixed;inset:0;background:rgba(20,19,17,.94);z-index:10;display:none;align-items:center;justify-content:center;padding:28px}.lightbox.open{display:flex}.lightbox img{max-width:min(88vw,1000px);max-height:82vh;object-fit:contain}.close{position:absolute;right:24px;top:20px;color:white;background:none;border:0;font-size:32px;cursor:pointer}.light-caption{position:absolute;bottom:18px;color:#eee;font-size:12px;letter-spacing:.08em}
+.lightbox{position:fixed;inset:0;background:rgba(20,19,17,.96);z-index:10;display:none;align-items:center;justify-content:center;padding:58px 18px 54px}.lightbox.open{display:flex}.lightbox iframe{width:min(100%,1100px);height:100%;border:0;background:#fff;border-radius:4px}.close{position:absolute;right:24px;top:12px;color:white;background:none;border:0;font-size:32px;cursor:pointer}.light-caption{position:absolute;bottom:18px;color:#eee;font-size:12px;letter-spacing:.08em}.tile canvas{width:100%;height:100%;object-fit:contain;display:block}.preview-error{font-size:12px;color:var(--muted);padding:12px;text-align:center}.tile .art{background:#fff}
 @media(max-width:950px){.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:620px){header{padding:20px}.header-note{display:none}main{padding-left:18px;padding-right:18px}.hero{padding:68px 0 40px}.gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile .meta{padding:10px}.toolbar{align-items:stretch}.search{width:100%}.section-head h2{font-size:25px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
@@ -41,38 +41,68 @@ footer{border-top:1px solid var(--line);padding:26px 0;margin-top:70px;color:var
 <section class="gallery" id="gallery" aria-live="polite"><div class="status">Gathering the collection…</div></section>
 <footer><span>Mandala · An independent art collection</span><span id="total"></span></footer>
 </main>
-<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Artwork viewer"><button class="close" aria-label="Close">×</button><img alt="" src=""><div class="light-caption"></div></div>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Mandala PDF viewer"><button class="close" aria-label="Close">×</button><iframe title="Mandala PDF" src="about:blank"></iframe><div class="light-caption"></div></div>
 <script>
 (() => {
  const owner='melvinvarghese', repo='Mandala', branch='main';
  const gallery=document.getElementById('gallery'), filters=document.getElementById('filters'), search=document.getElementById('search');
  const heading=document.getElementById('heading'), count=document.getElementById('count'), total=document.getElementById('total');
- const box=document.getElementById('lightbox'), big=box.querySelector('img'), caption=box.querySelector('.light-caption');
- let works=[], active='all';
- const imageExt=/\.(png|jpe?g|webp|gif|avif|svg)$/i;
- const pretty=s=>s.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+ const box=document.getElementById('lightbox'), viewer=box.querySelector('iframe'), caption=box.querySelector('.light-caption');
+ let works=[], active='all', pdfjsPromise;
+ const pretty=s=>s.replace(/\\.[^.]+$/,'').replace(/[-_]+/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase());
  const raw=path=>'https://raw.githubusercontent.com/'+owner+'/'+repo+'/'+branch+'/'+path.split('/').map(encodeURIComponent).join('/');
+ function loadPdfJs(){
+   if(!pdfjsPromise) pdfjsPromise=import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs').then(pdfjs=>{
+     pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+     return pdfjs;
+   });
+   return pdfjsPromise;
+ }
+ async function makePreview(work, canvas){
+   try{
+     const pdfjs=await loadPdfJs();
+     const pdf=await pdfjs.getDocument({url:raw(work.path)}).promise;
+     const page=await pdf.getPage(1);
+     const base=page.getViewport({scale:1});
+     const scale=Math.min(2,480/Math.max(base.width,base.height));
+     const viewport=page.getViewport({scale});
+     const ratio=window.devicePixelRatio||1;
+     canvas.width=Math.round(viewport.width*ratio);canvas.height=Math.round(viewport.height*ratio);
+     canvas.style.width='100%';canvas.style.height='100%';
+     const ctx=canvas.getContext('2d');
+     await page.render({canvasContext:ctx,viewport:page.getViewport({scale:scale*ratio})}).promise;
+     await pdf.destroy();
+   }catch(err){
+     canvas.replaceWith(Object.assign(document.createElement('span'),{textContent:'PDF preview unavailable',className:'preview-error'}));
+   }
+ }
  function render(){
    const q=search.value.trim().toLowerCase();
    const shown=works.filter(w=>(active==='all'||w.category===active)&&(!q||w.name.toLowerCase().includes(q)||w.category.toLowerCase().includes(q)));
    heading.textContent=active==='all'?'All works':pretty(active);
-   count.textContent=shown.length+' '+(shown.length===1?'artwork':'artworks');
+   count.textContent=shown.length+' '+(shown.length===1?'mandala':'mandalas');
    gallery.innerHTML='';
    if(!shown.length){gallery.innerHTML='<div class="empty">No mandalas found in this collection.</div>';return}
    const frag=document.createDocumentFragment();
    shown.forEach(w=>{
      const button=document.createElement('button');button.className='tile';button.type='button';
      const art=document.createElement('span');art.className='art';
-     const img=document.createElement('img');img.loading='lazy';img.src=raw(w.path);img.alt=w.name;img.decoding='async';art.append(img);
+     const canvas=document.createElement('canvas');canvas.setAttribute('aria-label',w.name+' preview');art.append(canvas);
      const meta=document.createElement('span');meta.className='meta';
      const name=document.createElement('span');name.className='name';name.textContent=w.name;
      const kind=document.createElement('span');kind.className='kind';kind.textContent=pretty(w.category);
      meta.append(name,kind);button.append(art,meta);
-     button.addEventListener('click',()=>{big.src=raw(w.path);big.alt=w.name;caption.textContent=w.name+'  /  '+pretty(w.category);box.classList.add('open');document.body.style.overflow='hidden'});
+     button.addEventListener('click',()=>{viewer.src=raw(w.path)+'#view=FitH';caption.textContent=w.name+'  /  '+pretty(w.category);box.classList.add('open');document.body.style.overflow='hidden'});
      frag.append(button);
+     previewWorks.set(canvas,w);\n     if('IntersectionObserver' in window) observer.observe(canvas);
+     else makePreview(w,canvas);
    });
    gallery.append(frag);
  }
+ const previewWorks=new WeakMap();
+ const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
+   if(entry.isIntersecting){observer.unobserve(entry.target);const work=previewWorks.get(entry.target);if(work)makePreview(work,entry.target)}
+ }),{rootMargin:'300px'});
  function categories(){
    const cats=[...new Set(works.map(w=>w.category))].sort((a,b)=>a.localeCompare(b));
    cats.forEach(cat=>{const b=document.createElement('button');b.className='filter';b.type='button';b.dataset.category=cat;b.textContent=pretty(cat);filters.append(b)});
@@ -85,19 +115,20 @@ footer{border-top:1px solid var(--line);padding:26px 0;margin-top:70px;color:var
      if(!response.ok)throw new Error('GitHub returned '+response.status);
      const data=await response.json();
      if(data.truncated)throw new Error('The repository contains too many files to load in one request.');
-     works=(data.tree||[]).filter(x=>x.type==='blob'&&imageExt.test(x.path)&&!x.path.split('/').some(p=>p.startsWith('.'))).map(x=>{
-       const parts=x.path.split('/');const category=parts.length>1?parts[0]:'Uncategorised';
+     works=(data.tree||[]).filter(x=>x.type==='blob'&&/\\.pdf$/i.test(x.path)&&x.path.startsWith('mandalas/')&&!x.path.split('/').some(p=>p.startsWith('.'))).map(x=>{
+       const parts=x.path.split('/');const category=parts.length>2?parts[1]:'Uncategorised';
        return {path:x.path,category,name:pretty(parts[parts.length-1])};
      }).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
-     if(!works.length){gallery.innerHTML='<div class="empty">No supported image files were found.</div>';return}
-     categories();total.textContent=works.length+' artworks · '+new Set(works.map(w=>w.category)).size+' collections';render();
+     if(!works.length){gallery.innerHTML='<div class="empty">No PDF mandalas were found in the mandalas folder.</div>';return}
+     works.forEach(w=>{});
+     categories();total.textContent=works.length+' mandalas · '+new Set(works.map(w=>w.category)).size+' collections';render();
    }catch(err){gallery.innerHTML='<div class="status error">The gallery could not load right now. Please refresh in a moment.<br><small>'+err.message+'</small></div>'}
  }
  search.addEventListener('input',render);
- function close(){box.classList.remove('open');big.src='';document.body.style.overflow=''}
+ function close(){box.classList.remove('open');viewer.src='about:blank';document.body.style.overflow=''}
  box.querySelector('.close').addEventListener('click',close);box.addEventListener('click',e=>{if(e.target===box)close()});document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
  init();
 })();
-</script>
+</script>>
 </body>
 </html>
