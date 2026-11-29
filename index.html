@@ -94,15 +94,17 @@ footer{border-top:1px solid var(--line);padding:26px 0;margin-top:70px;color:var
      meta.append(name,kind);button.append(art,meta);
      button.addEventListener('click',()=>{viewer.src=raw(w.path)+'#view=FitH';caption.textContent=w.name+'  /  '+pretty(w.category);box.classList.add('open');document.body.style.overflow='hidden'});
      frag.append(button);
-     previewWorks.set(canvas,w);\n     if('IntersectionObserver' in window) observer.observe(canvas);
+     previewWorks.set(canvas,w);
+     if(observer) observer.observe(canvas);
+     else makePreview(w,canvas);
      else makePreview(w,canvas);
    });
    gallery.append(frag);
  }
  const previewWorks=new WeakMap();
- const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
+ const observer=('IntersectionObserver' in window)?new IntersectionObserver(entries=>entries.forEach(entry=>{
    if(entry.isIntersecting){observer.unobserve(entry.target);const work=previewWorks.get(entry.target);if(work)makePreview(work,entry.target)}
- }),{rootMargin:'300px'});
+ }),{rootMargin:'300px'}):null;
  function categories(){
    const cats=[...new Set(works.map(w=>w.category))].sort((a,b)=>a.localeCompare(b));
    cats.forEach(cat=>{const b=document.createElement('button');b.className='filter';b.type='button';b.dataset.category=cat;b.textContent=pretty(cat);filters.append(b)});
@@ -129,6 +131,6 @@ footer{border-top:1px solid var(--line);padding:26px 0;margin-top:70px;color:var
  box.querySelector('.close').addEventListener('click',close);box.addEventListener('click',e=>{if(e.target===box)close()});document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
  init();
 })();
-</script>>
+</script>
 </body>
 </html>
